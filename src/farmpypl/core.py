@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from farmpypl.calculators import CostCalculator, HerdCalculator, IncomeCalculator
+from farmpypl.calculators import BenchmarkCalculator, CostCalculator, HerdCalculator, IncomeCalculator
 from farmpypl.common.constants import LU_COEFF, STALE_AFTER_DAYS
-from farmpypl.db import connect, load_benchmark, load_prices, price_status, stale_prices
+from farmpypl.db import connect, load_benchmark, load_prices, load_terciles, price_status, stale_prices
 from farmpypl.farms import DairyFarm
 from farmpypl.loaders import load_profiles
 
@@ -23,11 +23,13 @@ class FarmManager:
     def __init__(self, farms: list[DairyFarm],
                  benchmarks: dict[str, dict[str, float]],
                  prices: dict[str, float],
-                 price_info: list[dict] | None = None):
+                 price_info: list[dict] | None = None,
+                 terciles: dict[str, dict[str, float]] | None = None):
         self.farms = farms
         self.benchmarks = benchmarks
         self.prices = prices
         self.price_info = price_info or []
+        self.terciles = terciles  # 2024 Dairy Factsheet thirds; dairy only
 
     @classmethod
     def from_csv(cls, path: str | Path) -> "FarmManager":
@@ -42,6 +44,7 @@ class FarmManager:
 
         with closing(connect("nfs.db")) as nfs:
             benchmarks = {t: load_benchmark(nfs, t) for t in {farm.farm_type for farm in farms}}
+            terciles = load_terciles(nfs)
         with closing(connect("prices.db")) as con:
             prices = load_prices(con)
             price_info = price_status(con)
@@ -51,7 +54,8 @@ class FarmManager:
                           "Run farmpypl-refresh or farmpypl.refresh_prices() to update.",
                           stacklevel=2)
 
-        return cls(farms=farms, benchmarks=benchmarks, prices=prices, price_info=price_info)   
+        return cls(farms=farms, benchmarks=benchmarks, prices=prices, price_info=price_info,
+                   terciles=terciles)   
 
     def herd_summary(self) -> pd.DataFrame:
         """One row per farm: the headline herd figures.
@@ -115,6 +119,25 @@ class FarmManager:
             for line in calc.lines():
                 rows.append({"farm_name": farm.farm_name, **asdict(line)})
         return pd.DataFrame(rows).round({"volume": 0, "eur": 0})
+
+    def benchmark(self) -> pd.DataFrame:
+        """One row per farm, measure and unit: farm figure, NFS average, thirds, gap, band, sources.
+
+        Same loop as costs(): the cost and income lines it compares are the very
+        ones costs() and income() report. Only dairy farms are given the thirds.
+        """
+        rows = []
+        for farm in self.farms:
+            livestock_units = HerdCalculator(farm).livestock_units()
+            benchmark = self.benchmarks[farm.farm_type]
+            costs = CostCalculator(farm, livestock_units, benchmark, self.prices).lines()
+            income = IncomeCalculator(farm, livestock_units, benchmark, self.prices).lines()
+            terciles = self.terciles if farm.farm_type == "dairy" else None
+            calc = BenchmarkCalculator(farm, livestock_units, costs, income, benchmark, terciles)
+            for row in calc.rows():
+                rows.append({"farm_name": farm.farm_name, **asdict(row)})
+        # 2 decimals, not 0: stocking rate is in cows/ha (e.g. 1.6), not euro.
+        return pd.DataFrame(rows).round(2)
 
     def price_summary(self) -> pd.DataFrame:
         """One row per price the costs use: 12-month mean, window, fetch date, file."""

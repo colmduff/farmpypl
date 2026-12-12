@@ -414,6 +414,7 @@ NFS_SYSTEM: dict[str, str] = {
     "sheep": "Sheep", "tillage": "Tillage", "mixed": "Mixed Livestock",
 }
 NFS_YEAR: int = 2025
+NFS_SOURCE: str = "NFS2025"   # nfs.db source_id: NFS 2025 Preliminary Results (decision 30)
 
 # Each benchmark figure is the sum of these nfs.db rows, read by (section, line_item)
 # for one system and year. Labels are NFS's own, typos and all.
@@ -440,7 +441,29 @@ NFS_BENCHMARK_ITEMS: dict[str, list[tuple[str, str]]] = {
     "uaa_ha":           [("LAND (ha)", "U.A.A")],             # divisor for per-ha rates
     "livestock_units":  [("Grazing Livestock Units", "Total Livestock Units")],
     "labour_units":     [("LABOUR UNITS", "Total")],
+    "dairy_cows":       [("Cattle (avg no.)", "Dairy Cows")],  # divisor for per-cow rates
+    # Bottom line (table 8A, decision 30), named after our own income() and costs(): sales and
+    # payments received, and costs paid without depreciation. NFS's net_income_eur row is exactly
+    # income_eur - costs_eur (405,478 - 225,483 = 179,995 for dairy). Not total_costs_eur above,
+    # which includes depreciation; not Family Farm Income, which is after it. Gross output is
+    # kept for contrast: it also counts changes in stock value.
+    "gross_output_eur": [("Overall Results (€)", "Gross Output")],
+    "income_eur":       [("Overall Results (€)", "Net Sales & Receipts")],
+    "costs_eur":        [("Overall Results (€)", "Current Cash Expenditure")],
+    "net_income_eur":   [("Overall Results (€)", "Cash Income (Approx)")],
 }
+
+# NFS Dairy Factsheet 2024 thirds (tables T3, T4; decision 30). Dairy only. Each measure
+# is read by (line_item, unit): 'Concentrates fed' exists in kg per cow and kg per litre.
+NFS_TERCILE_SOURCE: str = "NFS2024D"
+NFS_TERCILE_ITEMS: dict[str, tuple[str, str]] = {
+    "stocking_rate_cows_per_ha": ("Stocking Rate", "cows per hectare"),
+    "milk_l_per_ha":             ("Milk Production", "litres per hectare"),
+    "concentrate_kg_per_cow":    ("Concentrates fed", "kg per cow"),
+    "gross_margin_eur_per_ha": ("Gross Margin", "€ per hectare")
+}
+NFS_TERCILE_BANDS: dict[str, str] = {"Top": "top", "Middle": "middle", "Bottom": "bottom",
+                                      "Average": "average"}
 
 # Price series in prices.db (item names verbatim), by our own short name. All are the
 # price actually paid, taxes included. Sources, cadence and staleness: DATA-SOURCES.md.
@@ -455,3 +478,68 @@ PRICE_ITEMS: dict[str, str] = {
 CAN_N_FRACTION: float = 0.275        # kg N per kg of CAN
 HOURS_PER_LABOUR_UNIT: float = 1800  # NFS definition of one labour unit
 STALE_AFTER_DAYS: int = 42           # from_csv warns when a price was fetched longer ago (advisory)
+
+# =============================================================================
+# BENCHMARK LABELS (Colm, 12 Dec: moved here from the sandbox so report() and any
+# app use the same words). Keys match the `measure` and `unit` columns of
+# FarmManager.benchmark().
+# =============================================================================
+# direction: +1 higher is better, -1 lower is better, 0 neither (context only).
+BENCHMARK_MEASURES: dict[str, dict] = {
+    "net_income": dict(
+        name="Net income", direction=+1,
+        means="What the farm earns in the year after paying its running costs.",
+        calc="Income - running costs. Before depreciation, loan repayments and tax.",
+        nfs="Cash Income (Approx), Table 8A"),
+    "income": dict(
+        name="Income", direction=+1,
+        means="Everything the farm received: milk, cattle sold, other income and direct payments.",
+        calc="Milk + livestock + other + direct payments.",
+        nfs="Net Sales & Receipts, Table 8A"),
+    "costs": dict(
+        name="Running costs", direction=-1,
+        means="What the farm spent in the year: feed, fertiliser, fuel, electricity, labour, "
+              "contractors, vet, upkeep and other.",
+        calc="Sum of the nine cost lines. Depreciation is left out.",
+        nfs="Current Cash Expenditure, Table 8A"),
+    "subsidies": dict(
+        name="Direct payments", direction=0,
+        means="Basic income support, eco-scheme and other direct payments.",
+        calc="As entered, or the NFS rate per hectare if left blank.",
+        nfs="Direct Payments / Subs, Table 8A"),
+}
+# The nine cost lines: (name, what it covers). Lower is better for all, if output holds.
+COST_LINE_LABELS: dict[str, tuple[str, str]] = {
+    "feed": ("Feed", "Concentrates and bought-in bulky feed (silage, hay)."),
+    "fertiliser": ("Fertiliser", "Fertiliser bought."),
+    "diesel": ("Diesel", "Diesel and lubricants."),
+    "electricity": ("Electricity", "Electricity, with car and phone (NFS reports them together)."),
+    "labour": ("Labour", "Hired and casual labour."),
+    "contractor": ("Contractors", "Contractors and machinery hire."),
+    "animal_health": ("Vet and AI", "Vet, medicines and AI."),
+    "maintenance": ("Upkeep", "Repairs and maintenance of buildings and land."),
+    "other": ("Other", "Everything else: insurance, levies, sundries."),
+}
+# Farm-system measures, read against the Teagasc thirds (ranked by net margin, so
+# never "better" or "worse").
+SYSTEM_MEASURES: dict[str, tuple[str, str]] = {
+    "stocking_rate": ("Stocking rate", "Dairy cows per hectare farmed."),
+    "milk": ("Milk per hectare", "Litres sold per hectare farmed."),
+    "concentrate": ("Concentrate per cow", "Kilograms of concentrate fed per cow per year."),
+}
+# Colm, 12 Dec: keep the follower calculation for v0.1 and flag per-LU figures.
+LU_NOTE: str = ("Livestock units count young stock calculated from the cows (decision 17), "
+                "about 1.9 LU per cow against 1.4 on the NFS farm, so per-LU figures read low.")
+UNIT_LABELS: dict[str, tuple[str, str]] = {
+    "EUR/cow": ("per cow", "How much each dairy cow earns or costs."),
+    "EUR/LU": ("per livestock unit",
+               "Per unit of stock: cows plus young stock, weighted by size (a cow = 1 LU). " + LU_NOTE),
+    "EUR/ha": ("per hectare", "Per hectare farmed: how hard the land is working."),
+}
+# Whose figure a row is built from (the farm_source column).
+SOURCE_LABELS: dict[str, str] = {
+    "farmer": "your figures",
+    "mixed": "your figures, with NFS estimates for lines left blank",
+    "default": "NFS estimate only (not compared)",
+    "missing": "not entered (not compared)",
+}
