@@ -26,3 +26,15 @@ def test_from_csv_is_quiet_when_prices_are_fresh(csv_path, monkeypatch, recwarn)
     monkeypatch.setattr("farmpypl.core.stale_prices", lambda info: [])
     FarmManager.from_csv(csv_path)
     assert not [w for w in recwarn if "prices fetched" in str(w.message)]
+
+
+def test_benchmark_has_one_row_per_measure_and_unit(csv_path, monkeypatch):
+    monkeypatch.setattr("farmpypl.core.stale_prices", lambda info: [])
+    table = FarmManager.from_csv(csv_path).benchmark()
+    assert set(table["unit"]) == {"EUR/cow", "EUR/LU", "EUR/ha", "cows/ha", "L/ha", "kg/cow"}
+    assert set(table["measure"]) >= {"net_income", "income", "subsidies", "costs",
+                                     "feed", "other", "stocking_rate", "milk", "concentrate"}
+    assert (table["farm_name"] == "Test Farm").all()
+    # 40 cows on 50 ha = 0.8 cows/ha: must survive rounding
+    stocking = table[table["measure"] == "stocking_rate"]["farm"].iloc[0]
+    assert stocking == 0.8
