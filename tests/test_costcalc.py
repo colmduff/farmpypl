@@ -46,3 +46,23 @@ def test_farmer_euros_replace_the_default(benchmark):
     assert (by_line["contractor"].eur, by_line["contractor"].source) == (0, "farmer")   # 0 is an answer
     assert (by_line["maintenance"].eur, by_line["maintenance"].source) == (5000, "farmer")
     assert by_line["animal_health"].source == "default"
+
+
+def feed_line(benchmark, **given):
+    lines = CostCalculator(made_up_farm(**given), LU, benchmark, PRICES).lines()
+    return next(line for line in lines if line.line == "feed")
+
+
+def test_feed_with_concentrate_is_mixed(benchmark):
+    # Concentrate is the farmer's; bulky feed is still the NFS estimate (12 Dec).
+    feed = feed_line(benchmark, concentrate_per_cow_kg=1000)
+    bulky = benchmark["bulky_feed_eur"] / benchmark["livestock_units"] * LU
+    assert feed.source == "mixed"
+    assert feed.volume == pytest.approx(90.0)                      # 1000 kg x 90 cows
+    assert feed.eur == pytest.approx(90.0 * 400.0 + bulky)
+
+
+def test_feed_eur_replaces_the_estimate(benchmark):
+    feed = feed_line(benchmark, feed_eur=50_000, concentrate_per_cow_kg=0)
+    assert (feed.eur, feed.source, feed.volume) == (50_000, "farmer", 0.0)
+    assert feed_line(benchmark, feed_eur=50_000).volume is None    # no tonnes given

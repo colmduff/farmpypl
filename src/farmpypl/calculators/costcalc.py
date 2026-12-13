@@ -14,7 +14,7 @@ class CostLine:
     volume: float | None
     unit: str
     eur: float
-    source: str  # "farmer" or "default"
+    source: str  # "farmer", "default", or "mixed" (part farmer, part NFS estimate)
 
 
 class CostCalculator:
@@ -24,6 +24,9 @@ class CostCalculator:
       if the farmer gave a volume -> use it, source "farmer"
       else                        -> rate_per_lu / price * lu, source "default"
       euro = volume x price
+    Feed is the exception: the farmer's feed_eur wins outright ("farmer"); otherwise
+    concentrate (farmer or default) plus the NFS bulky-feed estimate, so a farmer
+    concentrate figure makes the line "mixed".
 
     Defaults are NFS rates per livestock unit (LU) times this farm's LU:
     rate_per_lu["contractor_eur"] is EUR per LU on the NFS average farm.
@@ -42,10 +45,17 @@ class CostCalculator:
     def feed(self) -> CostLine:
         price = self.prices["concentrates"]
         bulky_eur = self.rate_per_lu["bulky_feed_eur"] * self.lu
+        given_kg = self.farm.concentrate_per_cow_kg
+        given_tonnes = None if given_kg is None else given_kg * self.farm.dairy_cows / 1000
 
-        if self.farm.concentrate_per_cow_kg is not None:
-            tonnes = self.farm.concentrate_per_cow_kg * self.farm.dairy_cows / 1000  # tonnes
-            source = "farmer"
+        # 1. The farmer's total feed spend wins: it covers organic and bulky feed too (12 Dec).
+        if self.farm.feed_eur is not None:
+            return CostLine("feed", given_tonnes, "t concentrate", self.farm.feed_eur, "farmer")
+
+        # 2. Concentrate from the farmer, bulky feed still the NFS estimate: "mixed" (12 Dec).
+        if given_tonnes is not None:
+            tonnes = given_tonnes
+            source = "mixed"
         else:
             tonnes = self.rate_per_lu["concentrates_eur"] / price * self.lu
             source = "default"

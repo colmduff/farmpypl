@@ -121,11 +121,15 @@ class FarmManager:
         return pd.DataFrame(rows).round({"volume": 0, "eur": 0})
 
     def benchmark(self) -> pd.DataFrame:
-        """One row per farm, measure and unit: farm figure, NFS average, thirds, gap, band, sources.
+        """One row per farm, measure and unit: farm figure, NFS average, thirds, gap, band, sources, priced_at.
 
         Same loop as costs(): the cost and income lines it compares are the very
         ones costs() and income() report. Only dairy farms are given the thirds.
         """
+        # Every farm-year is priced at the latest 12 months (Colm, 12 Dec: v0.1 benchmarks the
+        # current year; a past year's euro figures are off until own-year prices come in v0.2).
+        milk = next((p for p in self.price_info if p.get("price") == "milk"), None)
+        priced_at = f"{milk['first_period']} to {milk['last_period']}" if milk else "latest prices"
         rows = []
         for farm in self.farms:
             livestock_units = HerdCalculator(farm).livestock_units()
@@ -135,7 +139,7 @@ class FarmManager:
             terciles = self.terciles if farm.farm_type == "dairy" else None
             calc = BenchmarkCalculator(farm, livestock_units, costs, income, benchmark, terciles)
             for row in calc.rows():
-                rows.append({"farm_name": farm.farm_name, **asdict(row)})
+                rows.append({"farm_name": farm.farm_name, **asdict(row), "priced_at": priced_at})
         # 2 decimals, not 0: stocking rate is in cows/ha (e.g. 1.6), not euro.
         return pd.DataFrame(rows).round(2)
 

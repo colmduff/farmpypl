@@ -10,6 +10,7 @@ class DairyFarm(Farm):
     dairy_cows: int
     yield_per_cow_l: float
     concentrate_per_cow_kg: float | None = None     # per year; None = use the NFS average
+    feed_eur: float | None = None   # all feed bought, EUR per year (organic or not); replaces the feed estimate (12 Dec)
     
 
     @property
