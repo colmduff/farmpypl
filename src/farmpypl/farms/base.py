@@ -16,7 +16,10 @@ class Farm:
     # Euro-only lines (no public price, so no volume): per year; None = NFS average.
     contractor_eur: float | None = None
     animal_health_eur: float | None = None  # vet, medicines, A.I. and breeding
-    maintenance_eur: float | None = None    # buildings and land upkeep
+    # Routine maintenance and minor repairs of buildings, fences, drains and water supply
+    # (NFS Buildings + Land Improvement Maintenance). Not major repairs (NFS counts them as
+    # investment), tools, workwear, detergents or phone (NFS Report 2024, Appendix 4).
+    maintenance_eur: float | None = None
     # Income, euro per year; None = NFS average.
     livestock_eur: float | None = None      # calves, cull cows and other cattle sold
     subsidies_eur: float | None = None      # all direct payments, excluding capital grants (TAMS)

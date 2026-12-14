@@ -12,7 +12,9 @@ from pathlib import Path
 import pandas as pd
 
 from farmpypl.calculators import BenchmarkCalculator, CostCalculator, HerdCalculator, IncomeCalculator
-from farmpypl.common.constants import LU_COEFF, STALE_AFTER_DAYS
+from farmpypl.common.constants import (
+    BENCHMARK_MEASURES, COST_LINE_LABELS, LU_COEFF, STALE_AFTER_DAYS, SYSTEM_MEASURES,
+)
 from farmpypl.db import connect, load_benchmark, load_prices, load_terciles, price_status, stale_prices
 from farmpypl.farms import DairyFarm
 from farmpypl.loaders import load_profiles
@@ -146,3 +148,66 @@ class FarmManager:
     def price_summary(self) -> pd.DataFrame:
         """One row per price the costs use: 12-month mean, window, fetch date, file."""
         return pd.DataFrame(self.price_info).round({"mean_12mo": 4})
+
+    def report(self) -> dict[str, pd.DataFrame]:
+        """Everything a farmer's one-page view needs, as named tables.
+
+        Keys, in reading order:
+          summary    one row per farm: income, costs, net income (EUR per year), and whose figures
+          benchmark  benchmark() plus `name` (plain label) and `better` (True / False / None)
+          costs      costs(): the nine cost lines
+          income     income(): the four income lines
+          herd       herd_summary()
+          prices     price_summary(): the prices behind every euro figure
+
+        Nothing new is calculated: each table comes from the method named above, so the
+        report always agrees with them. `better` reads each measure's direction from
+        common/constants.py: higher net income and income are better, lower costs are
+        better (if output holds); direct payments and the farm-system measures are
+        context, so None. A row not compared (an NFS estimate, gap None) is also None.
+        """
+        costs, income, bench = self.costs(), self.income(), self.benchmark()
+        return {
+            "summary": self._summary(costs, income),
+            "benchmark": self._readable(bench),
+            "costs": costs,
+            "income": income,
+            "herd": self.herd_summary(),
+            "prices": self.price_summary(),
+        }
+
+    @staticmethod
+    def _summary(costs: pd.DataFrame, income: pd.DataFrame) -> pd.DataFrame:
+        """Whole-farm totals per farm, with "farmer", "default" or "mixed" for each."""
+        def source(lines: pd.Series) -> str:
+            found = set(lines)
+            return found.pop() if len(found) == 1 else "mixed"
+
+        totals = pd.DataFrame({
+            "income_eur": income.groupby("farm_name")["eur"].sum(),
+            "income_source": income.groupby("farm_name")["source"].agg(source),
+            "costs_eur": costs.groupby("farm_name")["eur"].sum(),
+            "costs_source": costs.groupby("farm_name")["source"].agg(source),
+        })
+        totals["net_income_eur"] = totals["income_eur"] - totals["costs_eur"]
+        return totals.reset_index()
+
+    @staticmethod
+    def _readable(bench: pd.DataFrame) -> pd.DataFrame:
+        """Add a plain name and a better/worse flag to each benchmark row."""
+        names = {k: m["name"] for k, m in BENCHMARK_MEASURES.items()}
+        names |= {k: label for k, (label, _) in COST_LINE_LABELS.items()}
+        names |= {k: label for k, (label, _) in SYSTEM_MEASURES.items()}
+        direction = {k: m["direction"] for k, m in BENCHMARK_MEASURES.items()}
+        direction |= {k: -1 for k in COST_LINE_LABELS}          # lower cost is better
+
+        def better(row) -> bool | None:
+            sign = direction.get(row["measure"], 0)              # thirds measures: 0
+            if sign == 0 or pd.isna(row["gap"]) or row["band"] == "about average":
+                return None
+            return bool(row["gap"] * sign > 0)
+
+        out = bench.copy()
+        out.insert(out.columns.get_loc("measure") + 1, "name", out["measure"].map(names))
+        out["better"] = out.apply(better, axis=1).astype(object)
+        return out
