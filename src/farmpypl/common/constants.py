@@ -517,7 +517,9 @@ COST_LINE_LABELS: dict[str, tuple[str, str]] = {
     "labour": ("Labour", "Hired and casual labour."),
     "contractor": ("Contractors", "Contractors and machinery hire."),
     "animal_health": ("Vet and AI", "Vet, medicines and AI."),
-    "maintenance": ("Upkeep", "Repairs and maintenance of buildings and land."),
+    "maintenance": ("Upkeep", "Routine maintenance and minor repairs of buildings, fences, drains and "
+                    "water supply. Leave out major repairs and improvements (investment, not a "
+                    "running cost), tools, workwear, detergents and phone."),
     "other": ("Other", "Everything else: insurance, levies, sundries."),
 }
 # Farm-system measures, read against the Teagasc thirds (ranked by net margin, so

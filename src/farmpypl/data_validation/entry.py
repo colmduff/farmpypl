@@ -23,6 +23,7 @@ class FarmProfileInput(BaseModel):
 
     # Optional: a blank cell means "I don't know, use the NFS average".
     concentrate_per_cow_kg: float | None = Field(default=None, ge=0, le=5000)
+    feed_eur: float | None = Field(default=None, ge=0)
     fertilizer_per_hectare_kg: float | None = Field(default=None, ge=0, le=400)
     diesel_liters: float | None = Field(default=None, ge=0)
     electricity_kwh: float | None = Field(default=None, ge=0)
@@ -34,7 +35,7 @@ class FarmProfileInput(BaseModel):
     other_income_eur: float | None = Field(default=None, ge=0)
 
     @field_validator(
-        "concentrate_per_cow_kg", "fertilizer_per_hectare_kg", "diesel_liters", "electricity_kwh",
+        "concentrate_per_cow_kg", "feed_eur", "fertilizer_per_hectare_kg", "diesel_liters", "electricity_kwh",
         "contractor_eur", "animal_health_eur", "maintenance_eur",
         "livestock_eur", "subsidies_eur", "other_income_eur",
         mode="before",
